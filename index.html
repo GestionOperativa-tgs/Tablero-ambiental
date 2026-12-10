@@ -83,6 +83,9 @@ section>h2,.sec-head h2{font:700 20px/1.2 var(--f-disp);margin:0;letter-spacing:
 .chart{position:relative;width:100%}
 .chart svg{display:block;width:100%;height:auto;overflow:visible}
 .chart text{font-family:var(--f-num);font-size:11px;fill:var(--ink-3)}
+.nota{position:absolute;width:var(--nw,200px);box-sizing:border-box;background:var(--panel);border:1px solid var(--nc);border-left:4px solid var(--nc);border-radius:6px;padding:5px 8px;font:500 12px/1.35 var(--f-body);color:var(--ink);box-shadow:0 2px 8px rgba(0,0,0,.08);pointer-events:none;z-index:1}
+.nota b{display:block;font:600 11px var(--f-disp);letter-spacing:.06em;text-transform:uppercase;color:var(--nc);margin-bottom:1px}
+.nota.abajo{position:static;width:auto;margin-top:8px}
 .tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--panel);font:12px/1.4 var(--f-body);padding:8px 10px;border-radius:6px;white-space:nowrap;transform:translate(-50%,-100%);z-index:2}
 .tip b{font-family:var(--f-num);font-weight:500}
 .zero{position:absolute;left:0;right:0;top:34%;text-align:center;font:600 13px var(--f-disp);letter-spacing:.06em;text-transform:uppercase;color:var(--ok);pointer-events:none}
@@ -171,6 +174,11 @@ const FECHA_EMB = "10/12/2026";
 const MESES=["Ene","Feb","Mar","Abr","May","Jun","Jul","Ago","Sep","Oct","Nov","Dic"];
 const MESES_L=["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
 const COLS=["var(--s1)","var(--s2)","var(--s3)","var(--s4)"]; // color fijo por sector, en el orden de SECTORES
+/* Notas visuales sobre los gráficos: una por evento. tema = Tema_ID, sector = nombre en SECTORES, mes 1–12 */
+const NOTAS=[
+  {anio:2026, tema:"VENT_P", sector:"PC Salliqueló", mes:4,  titulo:"PC Salliqueló", texto:"Venteo de planta por mantenimiento anual"},
+  {anio:2026, tema:"VENT_P", sector:"PC Tratayén",   mes:11, titulo:"PC Tratayén",   texto:"Venteo de planta por mantenimiento anual + Tie-ins y barrido vinculación TC2"}
+];
 const GCOL=["var(--g1)","var(--g2)","var(--g3)","var(--g4)","var(--g5)"];
 const ICON_OK='<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.2l2.3 2.3 4.7-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const ICON_BAD='<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 2.2v4.6M6 9.3v.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>';
@@ -256,7 +264,7 @@ function ejes(W,H,m,top,st){
   return {s,iw,ih,y};
 }
 /* series=[{name,color,values[12]}] */
-function lineas(host,{series,unit,zeroMsg}){
+function lineas(host,{series,unit,zeroMsg,notas}){
   const W=Math.max(280,host.clientWidth), H=Math.round(Math.min(230,Math.max(180,W*.45)));
   const m={l:46,r:14,t:12,b:26};
   const vals=series.flatMap(z=>z.values).filter(v=>v!==null);
@@ -270,9 +278,25 @@ function lineas(host,{series,unit,zeroMsg}){
   });
   series.forEach(z=>z.values.forEach((v,i)=>{ if(v!==null) s+=`<circle cx="${x(i)}" cy="${y(v)}" r="${i===ST.mes-1?5:3.5}" fill="${z.color}" stroke="var(--panel)" stroke-width="2"/>`; }));
   for(let i=0;i<12;i++) s+=`<rect data-i="${i}" x="${m.l+iw*i/12}" y="${m.t}" width="${iw/12}" height="${ih}" fill="transparent"/>`;
+  /* notas: recuadro anclado al punto del sector con línea guía; en pantallas angostas, debajo del gráfico */
+  const ns=(notas||[]).map(n=>{const z=series.find(q=>q.name===n.sector); const v=z?z.values[n.mes-1]:null; return v===null||v===undefined?null:{...n,z,v};}).filter(Boolean);
+  const angosto=W<480;
+  if(!angosto) ns.forEach((n,k)=>{ s+=`<path class="nl" data-k="${k}" fill="none" stroke="${n.z.color}" stroke-width="1.5" stroke-dasharray="3 3"/><circle cx="${x(n.mes-1)}" cy="${y(n.v)}" r="7" fill="none" stroke="${n.z.color}" stroke-width="1.5"/>`; });
   s+="</svg>";
   const vacio=zeroMsg&&vals.length&&mx===0;
-  host.innerHTML=s+`<div class="tip" hidden></div>`+(vacio?`<div class="zero">${zeroMsg}</div>`:"");
+  const nw=Math.round(Math.min(230,iw*.42));
+  const nh=ns.map((n,k)=>`<div class="nota${angosto?" abajo":""}" data-k="${k}" style="--nc:${n.z.color};--nw:${nw}px"><b>${esc(n.titulo)}</b>${esc(n.texto)}</div>`).join("");
+  host.innerHTML=s+`<div class="tip" hidden></div>`+(vacio?`<div class="zero">${zeroMsg}</div>`:"")+nh;
+  if(!angosto){ const puestas=[];
+    ns.forEach((n,k)=>{ const el=host.querySelector(`.nota[data-k="${k}"]`), h=el.offsetHeight, px=x(n.mes-1), py=y(n.v), der=n.mes<=6;
+      let left=der?px+16:px-16-nw; left=Math.max(m.l+4,Math.min(left,W-m.r-nw));
+      let top=m.t; // zona alta del gráfico; si choca con otra nota, debajo de ella
+      puestas.forEach(q=>{ if(left<q.l+q.w&&left+nw>q.l&&top<q.t+q.h+6&&top+h+6>q.t) top=q.t+q.h+6; });
+      el.style.left=left+"px"; el.style.top=top+"px"; puestas.push({l:left,t:top,w:nw,h});
+      const ex=der?left:left+nw, ey=Math.min(top+h/2,top+16);
+      host.querySelector(`.nl[data-k="${k}"]`).setAttribute("d",`M${px+(der?7:-7)},${py}L${ex},${ey}`);
+    });
+  }
   const tip=host.querySelector(".tip"), line=host.querySelector(".xh");
   host.querySelectorAll("rect[data-i]").forEach(r=>{
     const show=()=>{const i=+r.dataset.i; const rs=series.filter(z=>z.values[i]!==null);
@@ -330,7 +354,8 @@ function panelTema(el,t){
     <div class="kpis">${kp||'<span class="empty">Sin sectores visibles</span>'}</div>
     ${series.length>1?`<div class="legend">${series.map(z=>`<span><i style="background:${z.color}"></i>${esc(z.name)}</span>`).join("")}</div>`:""}
     <div class="chart"></div>`;
-  if(series.length) lineas(el.querySelector(".chart"),{series,unit:t.u,zeroMsg:"Sin registros en el año"});
+  const notas=NOTAS.filter(n=>n.anio===ST.anio&&n.tema===t.id&&n.mes<=M);
+  if(series.length) lineas(el.querySelector(".chart"),{series,unit:t.u,zeroMsg:"Sin registros en el año",notas});
 }
 function planilla(){
   const secs=secsVis(), M=ST.mes, T=temasVis();

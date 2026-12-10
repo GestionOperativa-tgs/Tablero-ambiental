@@ -20,6 +20,10 @@ Cada tema (venteos, gas combustible, agua, residuos, etc.) tiene **un gráfico c
 3. En `index.html`, completar `const FUENTE = { appsScriptUrl: "https://script.google.com/macros/s/.../exec", sheetId: "" };`.
 4. En GitHub: Settings > Pages > Deploy from branch `main` / root.
 
+## Notas sobre los gráficos
+
+Un gráfico puede llevar notas que expliquen un valor fuera de lo común, como un venteo por mantenimiento. Las notas se definen en la constante `NOTAS`, al principio del script de `index.html`. Cada nota es una entrada con estos datos: `anio`, `tema` (Tema_ID), `sector` (nombre tal como figura en SECTORES), `mes` (1–12), `titulo` y `texto`. La nota se ancla al punto del sector, con su color. Solo se muestra si el sector está visible y el mes es igual o anterior al mes de corte. En pantallas angostas se muestra debajo del gráfico.
+
 ## Carga mensual
 En **DATOS**, completar la columna del mes en cada fila. Dejar la celda vacía si todavía no hay dato y poner 0 si el valor es cero. Cargar solo números, sin unidades ni texto.
 El tablero toma como corte el último mes que tenga algún valor cargado.
